@@ -111,7 +111,7 @@
     .modal-card {
       width: min(860px, 95vw); max-height: 88vh; overflow: auto;
       border-radius: 24px; padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.35);
-      border: 3px solid rgba(255,255,255,0.9); transform: scale(1);
+      border: 3px solid rgba(255,255,255,0.9);
     }
     .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; justify-content: flex-end; }
 
@@ -154,7 +154,7 @@
     </div>
 
     <div style="display:flex; gap:12px; align-items:center;">
-      <button id="audioBtn" onclick="toggleAudio()">8-bit Bossa (96 bars): OFF</button>
+      <button id="audioBtn" onclick="toggleAudio()">Coffee Bossa (Full Loop): OFF</button>
       <div id="timerDisplay" class="timer-box">02:00</div>
     </div>
   </div>
@@ -385,43 +385,155 @@
       renderTimer();
     }
 
-    /* 8-bit Bossa Nova Study & Focus Music (96 bars loop) + Chrome Console API */
+    /* Coffee Bossa Nova — Full Score Loop (Bars 1..57 -> Coda 58..62 -> Loop to 1) */
     const Bossa8Bit = (() => {
-      let ctx = null, timer = null, isPlaying = false, step = 0;
-      const TOTAL_STEPS = 96 * 4; // 96 bars, 4 eighth-note steps per bar (2/4 bossa pulse)
-      const chords = [
-        [261.63, 329.63, 392.00, 493.88], // Cmaj7
-        [220.00, 261.63, 329.63, 392.00], // Am7
-        [349.23, 440.00, 523.25, 659.25], // Fmaj7
-        [392.00, 493.88, 587.33, 698.46]  // G7
+      let ctx = null, noiseBuffer = null, timer = null, isPlaying = false, step = 0, orderIdx = 0;
+
+      const CHORDS = {
+        C69:   [261.63, 329.63, 392.00, 440.00, 587.33],
+        AbM11: [207.65, 261.63, 311.13, 392.00, 587.33],
+        Fm7:   [174.61, 207.65, 261.63, 311.13],
+        Bb7:   [233.08, 293.66, 349.23, 415.30],
+        EbM7:  [155.56, 196.00, 233.08, 311.13],
+        C7b9:  [261.63, 329.63, 392.00, 466.16, 554.37],
+        G7b9:  [196.00, 246.94, 293.66, 349.23, 415.30]
+      };
+
+      const BAR_CHORDS = [
+        CHORDS.C69,   CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11,
+        CHORDS.AbM11, CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11,
+        CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11, CHORDS.AbM11,
+        CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11, CHORDS.AbM11,
+        CHORDS.Fm7,   CHORDS.Bb7,   CHORDS.EbM7,  CHORDS.C7b9,
+        CHORDS.Fm7,   CHORDS.G7b9,  CHORDS.C69,   CHORDS.C69,
+        CHORDS.AbM11, CHORDS.AbM11, CHORDS.C69,   CHORDS.C69,
+        CHORDS.AbM11, CHORDS.AbM11, CHORDS.Fm7,   CHORDS.Bb7,
+        CHORDS.EbM7,  CHORDS.C7b9,  CHORDS.Fm7,   CHORDS.G7b9,
+        CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11, CHORDS.AbM11,
+        CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11, CHORDS.AbM11,
+        CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11, CHORDS.AbM11,
+        CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11, CHORDS.AbM11,
+        CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11, CHORDS.AbM11,
+        CHORDS.C69,
+        CHORDS.C69,   CHORDS.C69,   CHORDS.AbM11, CHORDS.AbM11,
+        CHORDS.C69
       ];
-      function tone(freq, dur, type = 'square', gainVal = 0.03) {
-        if (!ctx) return;
+
+      const PLAY_ORDER = [
+        ...Array.from({ length: 57 }, (_, i) => i + 1),
+        58, 59, 60, 61, 62
+      ];
+
+      const MELODY = {
+        5:  [72, 0, 76, 79],
+        6:  [84, 83, 79, 76],
+        9:  [0, 76, 76, 79],
+        10: [0, 79, 79, 79],
+        12: [0, 76, 77, 79],
+        16: [84, 82, 84, 82],
+        18: [87, 86, 84, 82],
+        23: [0, 76, 76, 79],
+        26: [0, 79, 80, 79],
+        58: [0, 76, 79, 0],
+        59: [0, 79, 77, 76]
+      };
+
+      function ensureNoise() {
+        if (!ctx || noiseBuffer) return;
+        const len = ctx.sampleRate * 0.25;
+        noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+        const ch = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      }
+
+      function midiToFreq(m) {
+        return 440 * Math.pow(2, (m - 69) / 12);
+      }
+
+      function playSynth(freq, dur, type, gainVal, cutoffHz) {
+        if (!ctx || !freq) return;
+        const now = ctx.currentTime;
         const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
         const gain = ctx.createGain();
+
         osc.type = type;
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(gainVal, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + dur);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + dur);
+        osc.frequency.setValueAtTime(freq, now);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(cutoffHz || 2400, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
       }
+
+      function playShaker(accent, fade) {
+        if (!ctx) return;
+        ensureNoise();
+        const now = ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(5200, now);
+
+        const gain = ctx.createGain();
+        const peak = (accent ? 0.022 : 0.011) * fade;
+        gain.gain.setValueAtTime(peak, now);
+        gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.055);
+
+        src.connect(hp);
+        hp.connect(gain);
+        gain.connect(ctx.destination);
+
+        src.start(now);
+        src.stop(now + 0.06);
+      }
+
       function tick() {
-        const bar = Math.floor(step / 4) % 96;
+        const barNum = PLAY_ORDER[orderIdx] || 1;
         const beat = step % 4;
-        const chord = chords[bar % chords.length];
-        if (beat === 0) tone(chord[0] / 2, 0.28, 'triangle', 0.06);
-        if (beat === 2) tone(chord[2] / 2, 0.22, 'triangle', 0.05);
-        if (beat === 0 || beat === 3) tone(chord[1], 0.14, 'square', 0.018);
-        if (beat === 1 || beat === 2) tone(chord[3], 0.12, 'square', 0.015);
-        step = (step + 1) % TOTAL_STEPS;
+        const chord = BAR_CHORDS[barNum - 1] || CHORDS.C69;
+        const fade = barNum >= 60 ? Math.max(0.12, (63 - barNum) / 3) : 1;
+
+        if (beat === 0) playSynth(chord[0] / 2, 0.28, 'triangle', 0.07 * fade, 520);
+        if (beat === 2) playSynth(chord[2] / 2, 0.22, 'triangle', 0.055 * fade, 520);
+
+        if (beat === 0 || beat === 3) {
+          playSynth(chord[1], 0.16, 'triangle', 0.025 * fade, 1500);
+          playSynth(chord[2], 0.16, 'square',   0.010 * fade, 1200);
+        }
+
+        if (beat === 0 || beat === 1 || beat === 2 || beat === 3) {
+          playShaker(beat === 0 || beat === 2, fade);
+        }
+
+        const mel = MELODY[barNum];
+        if (mel && mel[beat]) {
+          playSynth(midiToFreq(mel[beat]), 0.22, 'triangle', 0.04 * fade, 2600);
+        }
+
+        step++;
+        if (step % 4 === 0) {
+          orderIdx = (orderIdx + 1) % PLAY_ORDER.length;
+        }
       }
+
       function start() {
         if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
         if (ctx.state === 'suspended') ctx.resume();
         if (isPlaying) return;
         isPlaying = true;
-        timer = setInterval(tick, 260);
+        timer = setInterval(tick, 235);
         syncBtn();
       }
       function stop() {
@@ -434,13 +546,28 @@
       function syncBtn() {
         const btn = document.getElementById('audioBtn');
         if (!btn) return;
-        btn.textContent = `8-bit Bossa (96 bars): ${isPlaying ? 'ON' : 'OFF'}`;
+        btn.textContent = `Coffee Bossa (Full Loop): ${isPlaying ? 'ON' : 'OFF'}`;
         btn.classList.toggle('active-audio', isPlaying);
       }
-      return { start, stop, toggle, status: () => ({ isPlaying, step, totalSteps: TOTAL_STEPS }) };
+
+      return {
+        start,
+        stop,
+        toggle,
+        jumpToOrderIndex: (idx) => {
+          orderIdx = Math.max(0, Math.min(PLAY_ORDER.length - 1, idx));
+          step = orderIdx * 4;
+        },
+        status: () => ({
+          isPlaying,
+          bar: PLAY_ORDER[orderIdx],
+          orderIdx,
+          totalBarsInLoop: PLAY_ORDER.length
+        })
+      };
     })();
 
-    window.labAudio = Bossa8Bit; // เรียกจาก Chrome Console ได้: labAudio.start() / labAudio.stop() / labAudio.status()
+    window.labAudio = Bossa8Bit;
     function toggleAudio() { Bossa8Bit.toggle(); }
 
     function escapeHtml(s) {
