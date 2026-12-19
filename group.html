@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Service Conversation Lab — Group Submit</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { margin:0; font-family:'Prompt','Poppins',sans-serif; background:#faf8f6; color:#292929; padding:20px; }
+    .box { max-width:520px; margin:0 auto; background:#fff; border-radius:20px; padding:22px; border:1px solid #e9e5df; box-shadow:0 8px 24px rgba(0,0,0,0.06); }
+    h1 { margin:0 0 6px; font-size:20px; }
+    .note { font-size:13px; color:#555; margin-bottom:16px; }
+    label { display:block; font-weight:600; margin:12px 0 6px; font-size:14px; }
+    select, textarea, input { width:100%; font-family:inherit; font-size:15px; padding:12px; border-radius:12px; border:1px solid #cfd5dc; }
+    textarea { min-height:105px; resize:vertical; }
+    button { width:100%; margin-top:16px; padding:14px; border:none; border-radius:14px; background:#d71920; color:#fff; font-size:16px; font-weight:700; cursor:pointer; }
+    .status { margin-top:12px; font-size:14px; font-weight:600; text-align:center; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Service Conversation Lab</h1>
+    <div class="note">ส่งคำตอบของกลุ่ม (2 ช่อง: ไทย + อังกฤษแบบเข้าใจง่าย ไม่ต้องใช้ศัพท์หรู)</div>
+
+    <label>Session ID</label>
+    <input id="sessionId" value="GS-DEC22" />
+
+    <label>เลือกกลุ่ม (Group 1–8)</label>
+    <select id="groupNo">
+      <option value="1">Group 1 · Pastel Purple</option>
+      <option value="2">Group 2 · Pastel Indigo</option>
+      <option value="3">Group 3 · Pastel Blue</option>
+      <option value="4">Group 4 · Pastel Green</option>
+      <option value="5">Group 5 · Pastel Yellow</option>
+      <option value="6">Group 6 · Pastel Orange</option>
+      <option value="7">Group 7 · Pastel Red</option>
+      <option value="8">Group 8 · Pastel Magenta Pink</option>
+    </select>
+
+    <label>1. คำตอบภาษาไทย (ตัดเสียงในหัวออก เน้นแกน + เช็ก/ปิดลูป)</label>
+    <textarea id="thText" placeholder="พิมพ์คำตอบภาษาไทยที่กลุ่มตกลงกัน..."></textarea>
+
+    <label>2. คำตอบภาษาอังกฤษ (เรียบง่าย ชัดเจน ใช้ประโยคเต็ม)</label>
+    <textarea id="enText" placeholder="Write your simple, clear English response..."></textarea>
+
+    <button onclick="submitAnswer()">ส่งขึ้น Virtual Flip Chart</button>
+    <div id="status" class="status"></div>
+  </div>
+
+  <script>
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwZobtkORCVtYaz8DpZTNOmzrOpDKGx8S8qwIwLbQ34uUtSA5KfYCB0zHnb7lPLVztGzA/exec';
+
+    async function submitAnswer() {
+      const status = document.getElementById('status');
+      const thText = document.getElementById('thText').value.trim();
+      const enText = document.getElementById('enText').value.trim();
+      if (!thText && !enText) {
+        status.textContent = 'กรุณากรอกคำตอบอย่างน้อย 1 ช่องครับ';
+        return;
+      }
+      status.textContent = 'กำลังส่ง...';
+      try {
+        const res = await fetch(WEB_APP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'submit_group',
+            session_id: document.getElementById('sessionId').value.trim() || 'GS-DEC22',
+            group_no: Number(document.getElementById('groupNo').value),
+            th_text: thText,
+            en_text: enText
+          })
+        });
+        const data = await res.json();
+        status.textContent = data.ok ? `ส่งเรียบร้อยแล้ว (Round ${data.round_id})` : `ผิดพลาด: ${data.error}`;
+      } catch (err) {
+        status.textContent = `เชื่อมต่อไม่ได้: ${err.message}`;
+      }
+    }
+  </script>
+</body>
+</html>

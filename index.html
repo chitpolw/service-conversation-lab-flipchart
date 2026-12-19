@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Service Conversation Lab — Virtual Flip Chart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #faf8f6;
+      --ink: #292929;
+      --gold: #e6b800;
+      --gold-bg: #fff5c2;
+      --g1: #ede4ff; /* pastel purple */
+      --g2: #e3e8ff; /* pastel indigo */
+      --g3: #dff2ff; /* pastel blue */
+      --g4: #e2f7ea; /* pastel green */
+      --g5: #fff8d6; /* pastel yellow */
+      --g6: #ffe9d6; /* pastel orange */
+      --g7: #ffe0e3; /* pastel red */
+      --g8: #ffd9ee; /* pastel magenta pink */
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Prompt', 'Poppins', sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .topbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      padding: 14px 20px; background: #fff; border-bottom: 1px solid #e9e5df; position: sticky; top: 0; z-index: 20;
+    }
+    .brand { font-weight: 700; font-size: 18px; }
+    .brand span { color: #d71920; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, button, select {
+      font-family: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid #d9dde2; background: #fff; color: var(--ink);
+    }
+    button { cursor: pointer; font-weight: 600; transition: transform .12s ease, opacity .12s ease; }
+    button:hover { transform: translateY(-1px); }
+    button.primary { background: #d71920; color: #fff; border-color: #d71920; }
+    button.gold-btn { background: var(--gold-bg); border-color: var(--gold); }
+    button.active-audio { background: #1f2937; color: #fff; border-color: #1f2937; }
+
+    .subbar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      padding: 12px 20px; background: #f4f1ec; border-bottom: 1px solid #e9e5df;
+    }
+    .presets { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .timer-box {
+      font-family: 'Poppins', monospace; font-size: 28px; font-weight: 700;
+      padding: 4px 14px; border-radius: 12px; background: #fff; border: 2px solid #292929;
+    }
+    .timer-box.warn { border-color: #d71920; color: #d71920; }
+
+    .stage-wrap { padding: 20px; transition: filter .25s ease; }
+    .stage-wrap.blurred { filter: blur(8px) saturate(0.8); pointer-events: none; }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 16px;
+    }
+    @media (max-width: 1024px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .card {
+      min-height: 220px; border-radius: 18px; padding: 18px; border: 2px solid rgba(0,0,0,0.08);
+      display: flex; flex-direction: column; justify-content: space-between; cursor: pointer;
+      position: relative; box-shadow: 0 6px 18px rgba(0,0,0,0.05); transition: transform .18s ease, box-shadow .18s ease;
+    }
+    .card:hover { transform: translateY(-3px); }
+    .card[data-g="1"] { background: var(--g1); }
+    .card[data-g="2"] { background: var(--g2); }
+    .card[data-g="3"] { background: var(--g3); }
+    .card[data-g="4"] { background: var(--g4); }
+    .card[data-g="5"] { background: var(--g5); }
+    .card[data-g="6"] { background: var(--g6); }
+    .card[data-g="7"] { background: var(--g7); }
+    .card[data-g="8"] { background: var(--g8); }
+
+    .card.submitted {
+      box-shadow: 0 0 0 3px #fff, 0 0 22px rgba(215, 25, 32, 0.45);
+      animation: pulseGlow 1.6s infinite alternate;
+    }
+    @keyframes pulseGlow {
+      from { box-shadow: 0 0 0 2px #fff, 0 0 12px rgba(41, 41, 41, 0.25); }
+      to   { box-shadow: 0 0 0 4px #fff, 0 0 26px rgba(215, 25, 32, 0.55); }
+    }
+    .card.gold {
+      background: var(--gold-bg) !important;
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px var(--gold);
+    }
+
+    .card-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+    .badge { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,0.75); }
+    .closed-face {
+      margin: auto 0; text-align: center; opacity: 0.72;
+      border: 2px dashed rgba(41,41,41,0.2); border-radius: 14px; padding: 24px 10px;
+    }
+    .answer-th { font-size: 16px; font-weight: 600; margin-bottom: 8px; white-space: pre-wrap; }
+    .answer-en { font-size: 14px; color: #374151; background: rgba(255,255,255,0.65); padding: 10px; border-radius: 10px; white-space: pre-wrap; }
+
+    /* Spotlight Modal */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 50;
+      background: rgba(20, 20, 24, 0.45); backdrop-filter: blur(10px);
+      align-items: center; justify-content: center; padding: 24px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: min(860px, 95vw); max-height: 88vh; overflow: auto;
+      border-radius: 24px; padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+      border: 3px solid rgba(255,255,255,0.9); transform: scale(1);
+    }
+    .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; justify-content: flex-end; }
+
+    /* Drawer for History / Archive */
+    .drawer {
+      display: none; position: fixed; right: 0; top: 0; bottom: 0; width: min(520px, 94vw);
+      background: #fff; z-index: 60; box-shadow: -12px 0 36px rgba(0,0,0,0.18); padding: 20px; overflow: auto;
+    }
+    .drawer.open { display: block; }
+    .hist-item { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fafafa; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">Service Conversation Lab <span>· Virtual Flip Chart</span></div>
+    <div class="controls">
+      <input id="sessionId" value="GS-DEC22" style="width:110px" title="Session ID" />
+      <input id="pinInput" type="password" value="TAO2026" style="width:95px" placeholder="PIN" />
+      <input id="promptInput" placeholder="ชื่อด่าน / โจทย์รอบนี้" style="width:210px" />
+      <button onclick="setPrompt()">อัปเดตโจทย์</button>
+      <button onclick="revealAll()">Reveal All</button>
+      <button class="primary" onclick="nextRound()">Next (History & Clear)</button>
+      <button onclick="openHistory()">Recall History</button>
+      <button onclick="archiveDay()">Archive Day</button>
+    </div>
+  </div>
+
+  <div class="subbar">
+    <div class="presets">
+      <strong>Timer:</strong>
+      <button onclick="setPreset(1)">1m</button>
+      <button onclick="setPreset(2)">2m</button>
+      <button onclick="setPreset(3)">3m</button>
+      <button onclick="setPreset(5)">5m</button>
+      <button onclick="setPreset(10)">10m</button>
+      <input id="customMin" type="number" min="1" max="60" value="2" style="width:68px" />
+      <button onclick="setCustomMin()">ตั้งนาที</button>
+      <button onclick="toggleTimer()" id="timerBtn">Start</button>
+      <button onclick="resetTimer()">Reset</button>
+    </div>
+
+    <div style="display:flex; gap:12px; align-items:center;">
+      <button id="audioBtn" onclick="toggleAudio()">8-bit Bossa (96 bars): OFF</button>
+      <div id="timerDisplay" class="timer-box">02:00</div>
+    </div>
+  </div>
+
+  <div id="stageWrap" class="stage-wrap">
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <!-- Expanded Card Spotlight Modal -->
+  <div id="modalBackdrop" class="modal-backdrop" onclick="backdropClose(event)">
+    <div id="modalCard" class="modal-card">
+      <div class="card-top">
+        <h2 id="modalTitle" style="margin:0">Group 1</h2>
+        <span id="modalBadge" class="badge">REVEALED</span>
+      </div>
+      <hr style="border:none;border-top:1px solid rgba(0,0,0,0.12);margin:14px 0" />
+      <div style="font-size:12px;font-weight:700;opacity:0.7">ภาษาไทย (TH)</div>
+      <div id="modalTh" class="answer-th" style="font-size:20px;margin-top:6px"></div>
+      <div style="font-size:12px;font-weight:700;opacity:0.7;margin-top:16px">ภาษาอังกฤษที่กลุ่มตกลงกัน (EN)</div>
+      <div id="modalEn" class="answer-en" style="font-size:17px;margin-top:6px"></div>
+      <div class="modal-actions">
+        <button class="gold-btn" onclick="markModalGold()">ทำเครื่องหมายสีทอง (อ่านแล้ว)</button>
+        <button onclick="closeModal()">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- History / Archive Drawer -->
+  <div id="drawer" class="drawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h3 style="margin:0">History & Archive</h3>
+      <button onclick="closeDrawer()">ปิด</button>
+    </div>
+    <div id="drawerContent"></div>
+  </div>
+
+  <script>
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwZobtkORCVtYaz8DpZTNOmzrOpDKGx8S8qwIwLbQ34uUtSA5KfYCB0zHnb7lPLVztGzA/exec';
+    const PASTEL_VARS = ['--g1','--g2','--g3','--g4','--g5','--g6','--g7','--g8'];
+    const GROUP_NAMES = ['Purple','Indigo','Blue','Green','Yellow','Orange','Red','Magenta Pink'];
+
+    let boardData = { state: { round_id: 1, prompt_title: 'Round 1' }, groups: [] };
+    let activeGroupNo = null;
+    let remainingSec = 120;
+    let timerInterval = null;
+
+    function sid() { return document.getElementById('sessionId').value.trim() || 'GS-DEC22'; }
+    function pin() { return document.getElementById('pinInput').value.trim(); }
+
+    async function apiGet(action) {
+      const url = `${WEB_APP_URL}?action=${encodeURIComponent(action)}&session_id=${encodeURIComponent(sid())}`;
+      const res = await fetch(url);
+      return res.json();
+    }
+
+    async function apiPost(payload) {
+      const res = await fetch(WEB_APP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ session_id: sid(), pin: pin(), ...payload })
+      });
+      return res.json();
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+      const groups = boardData.groups || [];
+      for (let i = 0; i < 8; i++) {
+        const g = groups[i] || { group_no: i + 1, status: 'closed', th_text: '', en_text: '' };
+        const el = document.createElement('div');
+        el.className = `card ${g.status}`;
+        el.dataset.g = String(g.group_no);
+        el.onclick = () => openGroup(g.group_no);
+
+        const isOpen = g.status === 'revealed' || g.status === 'gold';
+        const statusLabel = g.status === 'gold' ? 'GOLD · อ่านแล้ว'
+          : g.status === 'revealed' ? 'OPEN'
+          : g.status === 'submitted' ? 'GLOW · ส่งแล้ว' : 'CLOSED';
+
+        el.innerHTML = `
+          <div class="card-top">
+            <span>Group ${g.group_no} · ${GROUP_NAMES[i]}</span>
+            <span class="badge">${statusLabel}</span>
+          </div>
+          ${isOpen ? `
+            <div style="margin-top:12px">
+              <div class="answer-th">${escapeHtml(g.th_text || '(ยังไม่มีคำตอบภาษาไทย)')}</div>
+              <div class="answer-en">${escapeHtml(g.en_text || '(ยังไม่มีคำตอบภาษาอังกฤษ)')}</div>
+            </div>
+          ` : `
+            <div class="closed-face">
+              <div style="font-size:20px;font-weight:700">${g.status === 'submitted' ? '✨ คำตอบพร้อมเปิด' : 'รอส่งคำตอบ'}</div>
+              <div style="font-size:12px;margin-top:4px">คลิกเพื่อขยายอ่าน</div>
+            </div>
+          `}
+        `;
+        grid.appendChild(el);
+      }
+    }
+
+    async function openGroup(groupNo) {
+      activeGroupNo = groupNo;
+      const g = boardData.groups.find(x => x.group_no === groupNo);
+      if (!g) return;
+      if (g.status === 'closed' || g.status === 'submitted') {
+        g.status = 'revealed';
+        renderGrid();
+        await apiPost({ action: 'set_card_status', group_no: groupNo, status: 'revealed' });
+      }
+      showModal(g);
+    }
+
+    function showModal(g) {
+      const modalCard = document.getElementById('modalCard');
+      modalCard.style.background = g.status === 'gold' ? 'var(--gold-bg)' : `var(${PASTEL_VARS[g.group_no - 1]})`;
+      document.getElementById('modalTitle').textContent = `Group ${g.group_no} · ${GROUP_NAMES[g.group_no - 1]} (${boardData.state.prompt_title || ''})`;
+      document.getElementById('modalBadge').textContent = g.status.toUpperCase();
+      document.getElementById('modalTh').textContent = g.th_text || '-';
+      document.getElementById('modalEn').textContent = g.en_text || '-';
+      document.getElementById('modalBackdrop').classList.add('open');
+      document.getElementById('stageWrap').classList.add('blurred');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+      document.getElementById('stageWrap').classList.remove('blurred');
+      activeGroupNo = null;
+    }
+
+    function backdropClose(e) {
+      if (e.target.id === 'modalBackdrop') closeModal();
+    }
+
+    async function markModalGold() {
+      if (!activeGroupNo) return;
+      const g = boardData.groups.find(x => x.group_no === activeGroupNo);
+      if (g) g.status = 'gold';
+      renderGrid();
+      showModal(g);
+      await apiPost({ action: 'set_card_status', group_no: activeGroupNo, status: 'gold' });
+    }
+
+    async function revealAll() {
+      const res = await apiPost({ action: 'reveal_all', reveal_all: true });
+      if (res.ok && res.data) { boardData = res.data; renderGrid(); }
+    }
+
+    async function setPrompt() {
+      const promptTitle = document.getElementById('promptInput').value.trim();
+      const res = await apiPost({ action: 'set_prompt', prompt_title: promptTitle, timer_sec: remainingSec, timer_running: Boolean(timerInterval) });
+      if (res.ok && res.data) { boardData = res.data; renderGrid(); }
+    }
+
+    async function nextRound() {
+      if (!confirm('ย้ายคำตอบรอบนี้เข้า History และล้างกระดานสำหรับรอบถัดไปใช่ไหม?')) return;
+      const nextTitle = document.getElementById('promptInput').value.trim();
+      const res = await apiPost({ action: 'next_round', next_prompt_title: nextTitle });
+      if (res.ok && res.data && res.data.board) {
+        boardData = res.data.board;
+        renderGrid();
+        resetTimer();
+      }
+    }
+
+    async function archiveDay() {
+      if (!confirm('Archive ข้อมูลทั้งหมดของวันนี้ลง archive_days ใช่ไหม?')) return;
+      const res = await apiPost({ action: 'archive_day' });
+      alert(res.ok ? `Archived ${res.data.archived_count} rows (${res.data.archive_date})` : res.error);
+    }
+
+    async function openHistory() {
+      const res = await apiGet('get_history');
+      const wrap = document.getElementById('drawerContent');
+      if (!res.ok) { wrap.textContent = res.error; }
+      else if (!res.data.length) { wrap.textContent = 'ยังไม่มีประวัติรอบก่อนหน้า'; }
+      else {
+        wrap.innerHTML = res.data.map(r => `
+          <div class="hist-item">
+            <div style="font-weight:700">Round ${r.round_id}: ${escapeHtml(r.prompt_title)}</div>
+            ${r.items.map(it => `
+              <div style="margin-top:6px;font-size:13px">
+                <strong>G${it.group_no}</strong> [${it.final_status}]: ${escapeHtml(it.th_text)} / <em>${escapeHtml(it.en_text)}</em>
+              </div>
+            `).join('')}
+          </div>
+        `).join('');
+      }
+      document.getElementById('drawer').classList.add('open');
+    }
+    function closeDrawer() { document.getElementById('drawer').classList.remove('open'); }
+
+    /* Timer + Presets */
+    function renderTimer() {
+      const m = String(Math.floor(remainingSec / 60)).padStart(2, '0');
+      const s = String(remainingSec % 60).padStart(2, '0');
+      const el = document.getElementById('timerDisplay');
+      el.textContent = `${m}:${s}`;
+      el.classList.toggle('warn', remainingSec <= 15);
+    }
+    function setPreset(min) {
+      stopTimer();
+      remainingSec = min * 60;
+      document.getElementById('customMin').value = min;
+      renderTimer();
+    }
+    function setCustomMin() {
+      const v = Math.max(1, Math.min(60, Number(document.getElementById('customMin').value || 2)));
+      setPreset(v);
+    }
+    function toggleTimer() {
+      if (timerInterval) { stopTimer(); return; }
+      timerInterval = setInterval(() => {
+        if (remainingSec > 0) { remainingSec--; renderTimer(); }
+        else { stopTimer(); }
+      }, 1000);
+      document.getElementById('timerBtn').textContent = 'Pause';
+    }
+    function stopTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      document.getElementById('timerBtn').textContent = 'Start';
+    }
+    function resetTimer() {
+      stopTimer();
+      const v = Math.max(1, Number(document.getElementById('customMin').value || 2));
+      remainingSec = v * 60;
+      renderTimer();
+    }
+
+    /* 8-bit Bossa Nova Study & Focus Music (96 bars loop) + Chrome Console API */
+    const Bossa8Bit = (() => {
+      let ctx = null, timer = null, isPlaying = false, step = 0;
+      const TOTAL_STEPS = 96 * 4; // 96 bars, 4 eighth-note steps per bar (2/4 bossa pulse)
+      const chords = [
+        [261.63, 329.63, 392.00, 493.88], // Cmaj7
+        [220.00, 261.63, 329.63, 392.00], // Am7
+        [349.23, 440.00, 523.25, 659.25], // Fmaj7
+        [392.00, 493.88, 587.33, 698.46]  // G7
+      ];
+      function tone(freq, dur, type = 'square', gainVal = 0.03) {
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + dur);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + dur);
+      }
+      function tick() {
+        const bar = Math.floor(step / 4) % 96;
+        const beat = step % 4;
+        const chord = chords[bar % chords.length];
+        if (beat === 0) tone(chord[0] / 2, 0.28, 'triangle', 0.06);
+        if (beat === 2) tone(chord[2] / 2, 0.22, 'triangle', 0.05);
+        if (beat === 0 || beat === 3) tone(chord[1], 0.14, 'square', 0.018);
+        if (beat === 1 || beat === 2) tone(chord[3], 0.12, 'square', 0.015);
+        step = (step + 1) % TOTAL_STEPS;
+      }
+      function start() {
+        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+        if (isPlaying) return;
+        isPlaying = true;
+        timer = setInterval(tick, 260);
+        syncBtn();
+      }
+      function stop() {
+        isPlaying = false;
+        clearInterval(timer);
+        timer = null;
+        syncBtn();
+      }
+      function toggle() { isPlaying ? stop() : start(); }
+      function syncBtn() {
+        const btn = document.getElementById('audioBtn');
+        if (!btn) return;
+        btn.textContent = `8-bit Bossa (96 bars): ${isPlaying ? 'ON' : 'OFF'}`;
+        btn.classList.toggle('active-audio', isPlaying);
+      }
+      return { start, stop, toggle, status: () => ({ isPlaying, step, totalSteps: TOTAL_STEPS }) };
+    })();
+
+    window.labAudio = Bossa8Bit; // เรียกจาก Chrome Console ได้: labAudio.start() / labAudio.stop() / labAudio.status()
+    function toggleAudio() { Bossa8Bit.toggle(); }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    async function pollBoard() {
+      try {
+        const res = await apiGet('get_board');
+        if (res.ok && res.data) {
+          boardData = res.data;
+          if (boardData.state && boardData.state.prompt_title) {
+            const inp = document.getElementById('promptInput');
+            if (document.activeElement !== inp) inp.value = boardData.state.prompt_title;
+          }
+          renderGrid();
+        }
+      } catch (_) {}
+    }
+
+    renderTimer();
+    renderGrid();
+    pollBoard();
+    setInterval(pollBoard, 2500);
+  </script>
+</body>
+</html>
